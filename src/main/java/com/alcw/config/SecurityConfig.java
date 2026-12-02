@@ -75,16 +75,40 @@ public class SecurityConfig {
                                 "/error",
                                 "/healthz",
                                 "/api/admin/login",
-                                "/api/events",
-                                "/api/events/**",
-                                "/api/admin/events",
-                                "/api/admin/events/**",
-                                "/api/blogs",
-                                "/api/blogs/**"
+                                "/api/admin/google-login",
+                                "/api/admin/auth-config"
                         ).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/events", "/api/events/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/events/register").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/blogs", "/api/blogs/**").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/blogs", "/api/blogs/**").hasAnyAuthority("ROLE_ADMIN", "ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/blogs", "/api/blogs/**").hasAnyAuthority("ROLE_ADMIN", "ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/blogs", "/api/blogs/**").hasAnyAuthority("ROLE_ADMIN", "ADMIN")
+                        .requestMatchers("/api/admin/**").hasAnyAuthority("ROLE_ADMIN", "ADMIN")
                         .requestMatchers("/actuator/**").hasAnyAuthority("ROLE_ADMIN", "ADMIN")
                         .anyRequest().authenticated()
+                )
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint((request, response, authException) -> {
+                            Object authError = request.getAttribute("authError");
+                            String message = authError != null
+                                    ? authError.toString()
+                                    : "Authentication required. Please sign in again.";
+                            response.setStatus(401);
+                            response.setContentType("application/json");
+                            response.getWriter().write(
+                                    "{\"status\":401,\"error\":\"Unauthorized\",\"message\":\""
+                                            + message.replace("\"", "\\\"") + "\"}"
+                            );
+                        })
+                        .accessDeniedHandler((request, response, accessDeniedException) -> {
+                            response.setStatus(403);
+                            response.setContentType("application/json");
+                            response.getWriter().write(
+                                    "{\"status\":403,\"error\":\"Forbidden\",\"message\":\"Access denied. Admin privileges required.\"}"
+                            );
+                        })
                 )
 
                 // Add JWT filter
