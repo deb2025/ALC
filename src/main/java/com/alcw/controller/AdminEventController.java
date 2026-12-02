@@ -82,10 +82,11 @@ public class AdminEventController {
     public ResponseEntity<ApiResponse<List<Event>>> searchEvents(
             @RequestParam(value = "q", required = false) String query,
             @RequestParam(value = "event_id", required = false) String eventId,
-            @RequestParam(value = "status", required = false) String status
+            @RequestParam(value = "status", required = false) String status,
+            @RequestParam(value = "type_of_event", required = false) String typeOfEvent
     ) {
         String searchTerm = StringUtils.hasText(query) ? query : eventId;
-        List<Event> events = eventService.searchEvents(searchTerm, status)
+        List<Event> events = eventService.searchEvents(searchTerm, status, typeOfEvent)
                 .stream()
                 .map(this::mapStatusLabel)
                 .toList();

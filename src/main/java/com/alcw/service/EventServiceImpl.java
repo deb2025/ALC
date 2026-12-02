@@ -4,6 +4,7 @@ import com.alcw.dto.ArchivedEventRequest;
 import com.alcw.dto.UpcomingEventRequest;
 import com.alcw.model.Event;
 import com.alcw.repository.EventRepository;
+import com.alcw.util.EventTypeConstants;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -99,6 +100,11 @@ public class EventServiceImpl implements EventService {
 
     @Override
     public List<Event> searchEvents(String query, String status) {
+        return searchEvents(query, status, null);
+    }
+
+    @Override
+    public List<Event> searchEvents(String query, String status, String typeOfEvent) {
         Boolean parsedStatus = null;
         if (StringUtils.hasText(status) && !"all".equalsIgnoreCase(cleanValue(status))) {
             parsedStatus = parseStatus(status);
@@ -109,12 +115,13 @@ public class EventServiceImpl implements EventService {
                 : eventRepository.findAll();
 
         String normalizedQuery = normalizeSearchText(query);
-        if (normalizedQuery.isEmpty()) {
-            return baseEvents;
-        }
+        String normalizedTypeFilter = StringUtils.hasText(typeOfEvent) && !"all".equalsIgnoreCase(cleanValue(typeOfEvent))
+                ? EventTypeConstants.normalizeAndValidate(cleanValue(typeOfEvent))
+                : null;
 
         return baseEvents.stream()
-                .filter(event -> matchesSearchQuery(event, normalizedQuery))
+                .filter(event -> normalizedQuery.isEmpty() || matchesSearchQuery(event, normalizedQuery))
+                .filter(event -> normalizedTypeFilter == null || EventTypeConstants.matchesFilter(event.getTypeOfEvent(), normalizedTypeFilter))
                 .toList();
     }
 
@@ -146,7 +153,9 @@ public class EventServiceImpl implements EventService {
             validateImageFile(request.getImage(), "image");
             event.setImage(cloudinaryService.uploadFile(request.getImage()));
         }
-        if (request.getTypeOfEvent() != null) event.setTypeOfEvent(request.getTypeOfEvent());
+        if (request.getTypeOfEvent() != null) {
+            event.setTypeOfEvent(EventTypeConstants.normalizeAndValidate(request.getTypeOfEvent()));
+        }
         if (request.getEventName() != null) event.setEventName(request.getEventName());
         if (request.getHostedBy() != null) event.setHostedBy(request.getHostedBy());
         if (request.getEventType() != null) event.setEventType(request.getEventType());
@@ -200,6 +209,11 @@ public class EventServiceImpl implements EventService {
         }
         if (isCreate && !StringUtils.hasText(request.getTypeOfEvent())) {
             throw new IllegalArgumentException("type_of_event is required.");
+        }
+        if (StringUtils.hasText(request.getTypeOfEvent())) {
+            EventTypeConstants.normalizeAndValidate(request.getTypeOfEvent());
+        } else if (!isCreate && request.getTypeOfEvent() != null) {
+            throw new IllegalArgumentException("type_of_event cannot be blank.");
         }
         if (isCreate && !StringUtils.hasText(request.getEventName())) {
             throw new IllegalArgumentException("event_name is required.");
