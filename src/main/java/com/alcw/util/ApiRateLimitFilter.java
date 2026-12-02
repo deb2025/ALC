@@ -25,6 +25,8 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
             "/api/auth/verify-otp",
             "/api/auth/resend-otp",
             "/api/auth/request-password-reset",
+            "/api/admin/login",
+            "/api/admin/google-login",
             "/api/contact"
     );
 

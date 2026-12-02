@@ -48,6 +48,19 @@ public class JwtUtil {
         return createToken(claims, userDetails.getUsername());
     }
 
+    public String generateAdminToken(String adminIdentifier) {
+        Map<String, Object> claims = new HashMap<>();
+        claims.put("jti", UUID.randomUUID().toString());
+        claims.put("iss", issuer);
+        claims.put("role", "ROLE_ADMIN");
+        claims.put("authType", "ADMIN");
+        return createToken(claims, adminIdentifier);
+    }
+
+    public Long getExpirationMillis() {
+        return expiration;
+    }
+
     private String createToken(Map<String, Object> claims, String subject) {
         return Jwts.builder()
                 .setClaims(claims)
@@ -66,12 +79,27 @@ public class JwtUtil {
                 && !isTokenExpired(token);
     }
 
+    public Boolean validateAdminToken(String token) {
+        final String subject = extractUsername(token);
+        final String tokenIssuer = extractIssuer(token);
+        final String authType = extractAuthType(token);
+        return subject != null
+                && !subject.isBlank()
+                && "ADMIN".equals(authType)
+                && issuer.equals(tokenIssuer)
+                && !isTokenExpired(token);
+    }
+
     public String extractUsername(String token) {
         return extractClaim(token, Claims::getSubject);
     }
 
     public String extractIssuer(String token) {
         return extractClaim(token, Claims::getIssuer);
+    }
+
+    public String extractAuthType(String token) {
+        return extractClaim(token, claims -> claims.get("authType", String.class));
     }
 
     public Date extractExpiration(String token) {
