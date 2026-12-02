@@ -94,29 +94,42 @@ public class EventServiceImpl implements EventService {
     }
 
     @Override
-    public List<Event> searchEvents(String eventId, String status) {
+    public List<Event> searchEvents(String query, String status) {
         Boolean parsedStatus = null;
-        if (StringUtils.hasText(status)) {
+        if (StringUtils.hasText(status) && !"all".equalsIgnoreCase(cleanValue(status))) {
             parsedStatus = parseStatus(status);
         }
 
-        if (StringUtils.hasText(eventId) && parsedStatus != null) {
-            Event event = getRequiredEvent(eventId);
-            if (event.isStatus() == parsedStatus) {
-                return List.of(event);
-            }
-            return List.of();
+        List<Event> baseEvents = parsedStatus != null
+                ? eventRepository.findByStatus(parsedStatus)
+                : eventRepository.findAll();
+
+        String normalizedQuery = normalizeSearchText(query);
+        if (normalizedQuery.isEmpty()) {
+            return baseEvents;
         }
 
-        if (StringUtils.hasText(eventId)) {
-            return List.of(getRequiredEvent(eventId));
-        }
+        return baseEvents.stream()
+                .filter(event -> matchesSearchQuery(event, normalizedQuery))
+                .toList();
+    }
 
-        if (parsedStatus != null) {
-            return eventRepository.findByStatus(parsedStatus);
+    private boolean matchesSearchQuery(Event event, String normalizedQuery) {
+        if (event == null) {
+            return false;
         }
+        return normalizeSearchText(event.getEventName()).contains(normalizedQuery)
+                || normalizeSearchText(event.getArchievedEventName()).contains(normalizedQuery)
+                || normalizeSearchText(event.getArchievedEventSpeakerName()).contains(normalizedQuery)
+                || normalizeSearchText(event.getEventSpeakerOverview()).contains(normalizedQuery)
+                || normalizeSearchText(event.getEventId()).contains(normalizedQuery);
+    }
 
-        return eventRepository.findAll();
+    private String normalizeSearchText(String value) {
+        if (!StringUtils.hasText(value)) {
+            return "";
+        }
+        return value.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
     }
 
     private Event getRequiredEvent(String eventId) {
