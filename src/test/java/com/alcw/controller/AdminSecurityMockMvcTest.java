@@ -34,7 +34,9 @@ import java.util.Optional;
 
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -44,7 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "jwt.secret=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
         "jwt.expiration=900000",
         "jwt.issuer=test-issuer",
-        "app.security.cors.allowed-origins=http://localhost:5173",
+        "app.security.cors.allowed-origins=http://localhost:5173, https://*.vercel.app",
         "app.security.rate-limit.max-requests-per-minute=100",
         "app.admin.google.client-id=test-client-id",
         "app.admin.allowed-emails=admin@example.com",
@@ -196,5 +198,20 @@ class AdminSecurityMockMvcTest {
 
         mockMvc.perform(get("/api/events"))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void corsPreflight_allowsTrimmedConfiguredOriginsAndRejectsUnknownOrigin() throws Exception {
+        mockMvc.perform(options("/api/admin/events/search")
+                        .header("Origin", "https://alc-preview.vercel.app")
+                        .header("Access-Control-Request-Method", "GET")
+                        .header("Access-Control-Request-Headers", "Authorization"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "https://alc-preview.vercel.app"));
+
+        mockMvc.perform(options("/api/admin/events/search")
+                        .header("Origin", "https://evil.example.com")
+                        .header("Access-Control-Request-Method", "GET"))
+                .andExpect(status().isForbidden());
     }
 }
