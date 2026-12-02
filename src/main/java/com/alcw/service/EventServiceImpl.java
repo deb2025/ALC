@@ -13,6 +13,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Locale;
@@ -46,6 +47,9 @@ public class EventServiceImpl implements EventService {
             throw new IllegalArgumentException("Event is archieved, use archived edit API.");
         }
         validateUpcomingRequest(request, false);
+        LocalTime effectiveStartTime = request.getEventStartTime() != null ? request.getEventStartTime() : event.getEventStartTime();
+        LocalTime effectiveEndTime = request.getEventEndTime() != null ? request.getEventEndTime() : event.getEventEndTime();
+        validateEventTimeOrder(effectiveStartTime, effectiveEndTime);
         mapUpcomingRequest(event, request);
         event.setUpdatedAt(LocalDateTime.now());
         return eventRepository.save(event);
@@ -215,11 +219,20 @@ public class EventServiceImpl implements EventService {
         if (isCreate && request.getEventEndTime() == null) {
             throw new IllegalArgumentException("event_end_time is required.");
         }
+        if (request.getEventStartTime() != null && request.getEventEndTime() != null) {
+            validateEventTimeOrder(request.getEventStartTime(), request.getEventEndTime());
+        }
         if (isCreate && !StringUtils.hasText(request.getEventOverview())) {
             throw new IllegalArgumentException("event_overview is required.");
         }
         if (isCreate && !StringUtils.hasText(request.getEventSpeakerOverview())) {
             throw new IllegalArgumentException("event_speaker_overview is required.");
+        }
+    }
+
+    private void validateEventTimeOrder(LocalTime startTime, LocalTime endTime) {
+        if (startTime != null && endTime != null && !endTime.isAfter(startTime)) {
+            throw new IllegalArgumentException("End time must be after start time.");
         }
     }
 
