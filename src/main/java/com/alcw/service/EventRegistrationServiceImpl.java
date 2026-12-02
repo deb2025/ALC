@@ -66,7 +66,7 @@ public class EventRegistrationServiceImpl implements EventRegistrationService {
     public RegistrationWindowResponse updateRegistrationWindow(String eventId, RegistrationWindowRequest request) {
         Event event = getUpcomingEventOrThrow(eventId);
 
-        if (request.getRegistrationOpenUntil().isBefore(request.getRegistrationOpenFrom())) {
+        if (!request.getRegistrationOpenUntil().isAfter(request.getRegistrationOpenFrom())) {
             throw new IllegalArgumentException("registration_open_until must be after registration_open_from");
         }
 
