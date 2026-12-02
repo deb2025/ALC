@@ -3,12 +3,14 @@ package com.alcw.service;
 import com.alcw.dto.UpcomingEventRequest;
 import com.alcw.model.Event;
 import com.alcw.repository.EventRepository;
+import com.alcw.util.EventPosterValidationTest;
 import com.alcw.util.EventTypeConstants;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
 
+import java.io.IOException;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -54,9 +56,9 @@ class EventTypeValidationTest {
     }
 
     @Test
-    void createUpcomingEvent_rejectsValuesOutsideAllowedList() {
+    void createUpcomingEvent_rejectsValuesOutsideAllowedList() throws IOException {
         UpcomingEventRequest req = new UpcomingEventRequest();
-        req.setImage(new MockMultipartFile("image", "poster.png", "image/png", new byte[]{1, 2, 3}));
+        req.setImage(new MockMultipartFile("image", "poster.png", "image/png", EventPosterValidationTest.createTestImageBytes(1280, 720, "png")));
         req.setTypeOfEvent("Invalid Type");
         req.setEventName("Sample Event");
         req.setHostedBy(true);

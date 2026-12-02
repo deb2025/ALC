@@ -4,6 +4,7 @@ import com.alcw.dto.ArchivedEventRequest;
 import com.alcw.dto.UpcomingEventRequest;
 import com.alcw.model.Event;
 import com.alcw.repository.EventRepository;
+import com.alcw.util.EventImageValidator;
 import com.alcw.util.EventTypeConstants;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -22,8 +23,6 @@ import java.util.Locale;
 @Service
 @RequiredArgsConstructor
 public class EventServiceImpl implements EventService {
-
-    private static final List<String> ALLOWED_IMAGE_EXTENSIONS = List.of("jpg", "jpeg", "png");
 
     private final EventRepository eventRepository;
     private final SequenceGeneratorService sequenceGeneratorService;
@@ -150,7 +149,7 @@ public class EventServiceImpl implements EventService {
 
     private void mapUpcomingRequest(Event event, UpcomingEventRequest request) {
         if (request.getImage() != null && !request.getImage().isEmpty()) {
-            validateImageFile(request.getImage(), "image");
+            EventImageValidator.validatePosterImage(request.getImage(), "Event poster");
             event.setImage(cloudinaryService.uploadFile(request.getImage()));
         }
         if (request.getTypeOfEvent() != null) {
@@ -168,11 +167,11 @@ public class EventServiceImpl implements EventService {
 
     private void mapArchivedRequest(Event event, ArchivedEventRequest request) {
         if (request.getImage1() != null && !request.getImage1().isEmpty()) {
-            validateImageFile(request.getImage1(), "image1");
+            EventImageValidator.validateBaseImage(request.getImage1(), "image1");
             event.setImage1(cloudinaryService.uploadFile(request.getImage1()));
         }
         if (request.getImage2() != null && !request.getImage2().isEmpty()) {
-            validateImageFile(request.getImage2(), "image2");
+            EventImageValidator.validateBaseImage(request.getImage2(), "image2");
             event.setImage2(cloudinaryService.uploadFile(request.getImage2()));
         }
         if (request.getArchievedEventName() != null) event.setArchievedEventName(cleanValue(request.getArchievedEventName()));
@@ -271,20 +270,6 @@ public class EventServiceImpl implements EventService {
         }
         if (isCreate && !StringUtils.hasText(request.getArchievedEventKeyTakeaways())) {
             throw new IllegalArgumentException("archieved_event_key_takeaways is required.");
-        }
-    }
-
-    private void validateImageFile(MultipartFile file, String fieldName) {
-        String originalFilename = file.getOriginalFilename();
-        if (!StringUtils.hasText(originalFilename) || !originalFilename.contains(".")) {
-            throw new IllegalArgumentException(fieldName + " must be a valid image file (jpg, jpeg, png).");
-        }
-
-        String extension = originalFilename.substring(originalFilename.lastIndexOf('.') + 1)
-                .toLowerCase(Locale.ROOT);
-
-        if (!ALLOWED_IMAGE_EXTENSIONS.contains(extension)) {
-            throw new IllegalArgumentException(fieldName + " must be jpg, jpeg, or png only.");
         }
     }
 
