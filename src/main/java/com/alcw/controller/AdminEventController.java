@@ -9,6 +9,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
 
@@ -65,14 +66,17 @@ public class AdminEventController {
 
     @GetMapping({"/search", "/archived/search"})
     public ResponseEntity<ApiResponse<List<Event>>> searchEvents(
+            @RequestParam(value = "q", required = false) String query,
             @RequestParam(value = "event_id", required = false) String eventId,
             @RequestParam(value = "status", required = false) String status
     ) {
-        List<Event> events = eventService.searchEvents(eventId, status)
+        String searchTerm = StringUtils.hasText(query) ? query : eventId;
+        List<Event> events = eventService.searchEvents(searchTerm, status)
                 .stream()
                 .map(this::mapStatusLabel)
                 .toList();
-        return ResponseEntity.ok(new ApiResponse<>("All events loaded", events));
+        String message = events.isEmpty() ? "No events found" : "Events loaded successfully.";
+        return ResponseEntity.ok(new ApiResponse<>(message, events));
     }
 
     @GetMapping("/participants")
