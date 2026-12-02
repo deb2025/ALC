@@ -5,22 +5,39 @@ import com.alcw.model.Event;
 import com.alcw.model.EventRegistration;
 import com.alcw.service.EventRegistrationService;
 import com.alcw.service.EventService;
+import com.alcw.util.EventTimeUtils;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.util.StringUtils;
+import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
 
+import java.beans.PropertyEditorSupport;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 
 @RestController
 @RequestMapping("/api/admin/events")
+@PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')")
 @RequiredArgsConstructor
 public class AdminEventController {
 
     private final EventService eventService;
     private final EventRegistrationService eventRegistrationService;
+
+    @InitBinder
+    public void initBinder(WebDataBinder binder) {
+        binder.registerCustomEditor(LocalTime.class, new PropertyEditorSupport() {
+            @Override
+            public void setAsText(String text) {
+                setValue(EventTimeUtils.parseFlexibleTime(text));
+            }
+        });
+    }
 
     @PostMapping("/upcoming")
     public ResponseEntity<ApiResponse<Event>> createUpcomingEvent(@ModelAttribute UpcomingEventRequest request) {
@@ -63,14 +80,18 @@ public class AdminEventController {
 
     @GetMapping({"/search", "/archived/search"})
     public ResponseEntity<ApiResponse<List<Event>>> searchEvents(
+            @RequestParam(value = "q", required = false) String query,
             @RequestParam(value = "event_id", required = false) String eventId,
-            @RequestParam(value = "status", required = false) String status
+            @RequestParam(value = "status", required = false) String status,
+            @RequestParam(value = "type_of_event", required = false) String typeOfEvent
     ) {
-        List<Event> events = eventService.searchEvents(eventId, status)
+        String searchTerm = StringUtils.hasText(query) ? query : eventId;
+        List<Event> events = eventService.searchEvents(searchTerm, status, typeOfEvent)
                 .stream()
                 .map(this::mapStatusLabel)
                 .toList();
-        return ResponseEntity.ok(new ApiResponse<>("All events loaded", events));
+        String message = events.isEmpty() ? "No events found" : "Events loaded successfully.";
+        return ResponseEntity.ok(new ApiResponse<>(message, events));
     }
 
     @GetMapping("/participants")

@@ -4,6 +4,8 @@ import com.alcw.dto.ArchivedEventRequest;
 import com.alcw.dto.UpcomingEventRequest;
 import com.alcw.model.Event;
 import com.alcw.repository.EventRepository;
+import com.alcw.util.EventImageValidator;
+import com.alcw.util.EventTypeConstants;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -13,6 +15,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Locale;
@@ -20,8 +23,6 @@ import java.util.Locale;
 @Service
 @RequiredArgsConstructor
 public class EventServiceImpl implements EventService {
-
-    private static final List<String> ALLOWED_IMAGE_EXTENSIONS = List.of("jpg", "jpeg", "png");
 
     private final EventRepository eventRepository;
     private final SequenceGeneratorService sequenceGeneratorService;
@@ -46,6 +47,9 @@ public class EventServiceImpl implements EventService {
             throw new IllegalArgumentException("Event is archieved, use archived edit API.");
         }
         validateUpcomingRequest(request, false);
+        LocalTime effectiveStartTime = request.getEventStartTime() != null ? request.getEventStartTime() : event.getEventStartTime();
+        LocalTime effectiveEndTime = request.getEventEndTime() != null ? request.getEventEndTime() : event.getEventEndTime();
+        validateEventTimeOrder(effectiveStartTime, effectiveEndTime);
         mapUpcomingRequest(event, request);
         event.setUpdatedAt(LocalDateTime.now());
         return eventRepository.save(event);
@@ -94,29 +98,48 @@ public class EventServiceImpl implements EventService {
     }
 
     @Override
-    public List<Event> searchEvents(String eventId, String status) {
+    public List<Event> searchEvents(String query, String status) {
+        return searchEvents(query, status, null);
+    }
+
+    @Override
+    public List<Event> searchEvents(String query, String status, String typeOfEvent) {
         Boolean parsedStatus = null;
-        if (StringUtils.hasText(status)) {
+        if (StringUtils.hasText(status) && !"all".equalsIgnoreCase(cleanValue(status))) {
             parsedStatus = parseStatus(status);
         }
 
-        if (StringUtils.hasText(eventId) && parsedStatus != null) {
-            Event event = getRequiredEvent(eventId);
-            if (event.isStatus() == parsedStatus) {
-                return List.of(event);
-            }
-            return List.of();
-        }
+        List<Event> baseEvents = parsedStatus != null
+                ? eventRepository.findByStatus(parsedStatus)
+                : eventRepository.findAll();
 
-        if (StringUtils.hasText(eventId)) {
-            return List.of(getRequiredEvent(eventId));
-        }
+        String normalizedQuery = normalizeSearchText(query);
+        String normalizedTypeFilter = StringUtils.hasText(typeOfEvent) && !"all".equalsIgnoreCase(cleanValue(typeOfEvent))
+                ? EventTypeConstants.normalizeAndValidate(cleanValue(typeOfEvent))
+                : null;
 
-        if (parsedStatus != null) {
-            return eventRepository.findByStatus(parsedStatus);
-        }
+        return baseEvents.stream()
+                .filter(event -> normalizedQuery.isEmpty() || matchesSearchQuery(event, normalizedQuery))
+                .filter(event -> normalizedTypeFilter == null || EventTypeConstants.matchesFilter(event.getTypeOfEvent(), normalizedTypeFilter))
+                .toList();
+    }
 
-        return eventRepository.findAll();
+    private boolean matchesSearchQuery(Event event, String normalizedQuery) {
+        if (event == null) {
+            return false;
+        }
+        return normalizeSearchText(event.getEventName()).contains(normalizedQuery)
+                || normalizeSearchText(event.getArchievedEventName()).contains(normalizedQuery)
+                || normalizeSearchText(event.getArchievedEventSpeakerName()).contains(normalizedQuery)
+                || normalizeSearchText(event.getEventSpeakerOverview()).contains(normalizedQuery)
+                || normalizeSearchText(event.getEventId()).contains(normalizedQuery);
+    }
+
+    private String normalizeSearchText(String value) {
+        if (!StringUtils.hasText(value)) {
+            return "";
+        }
+        return value.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
     }
 
     private Event getRequiredEvent(String eventId) {
@@ -126,10 +149,12 @@ public class EventServiceImpl implements EventService {
 
     private void mapUpcomingRequest(Event event, UpcomingEventRequest request) {
         if (request.getImage() != null && !request.getImage().isEmpty()) {
-            validateImageFile(request.getImage(), "image");
+            EventImageValidator.validatePosterImage(request.getImage(), "Event poster");
             event.setImage(cloudinaryService.uploadFile(request.getImage()));
         }
-        if (request.getTypeOfEvent() != null) event.setTypeOfEvent(request.getTypeOfEvent());
+        if (request.getTypeOfEvent() != null) {
+            event.setTypeOfEvent(EventTypeConstants.normalizeAndValidate(request.getTypeOfEvent()));
+        }
         if (request.getEventName() != null) event.setEventName(request.getEventName());
         if (request.getHostedBy() != null) event.setHostedBy(request.getHostedBy());
         if (request.getEventType() != null) event.setEventType(request.getEventType());
@@ -142,11 +167,11 @@ public class EventServiceImpl implements EventService {
 
     private void mapArchivedRequest(Event event, ArchivedEventRequest request) {
         if (request.getImage1() != null && !request.getImage1().isEmpty()) {
-            validateImageFile(request.getImage1(), "image1");
+            EventImageValidator.validateBaseImage(request.getImage1(), "image1");
             event.setImage1(cloudinaryService.uploadFile(request.getImage1()));
         }
         if (request.getImage2() != null && !request.getImage2().isEmpty()) {
-            validateImageFile(request.getImage2(), "image2");
+            EventImageValidator.validateBaseImage(request.getImage2(), "image2");
             event.setImage2(cloudinaryService.uploadFile(request.getImage2()));
         }
         if (request.getArchievedEventName() != null) event.setArchievedEventName(cleanValue(request.getArchievedEventName()));
@@ -184,6 +209,11 @@ public class EventServiceImpl implements EventService {
         if (isCreate && !StringUtils.hasText(request.getTypeOfEvent())) {
             throw new IllegalArgumentException("type_of_event is required.");
         }
+        if (StringUtils.hasText(request.getTypeOfEvent())) {
+            EventTypeConstants.normalizeAndValidate(request.getTypeOfEvent());
+        } else if (!isCreate && request.getTypeOfEvent() != null) {
+            throw new IllegalArgumentException("type_of_event cannot be blank.");
+        }
         if (isCreate && !StringUtils.hasText(request.getEventName())) {
             throw new IllegalArgumentException("event_name is required.");
         }
@@ -202,11 +232,20 @@ public class EventServiceImpl implements EventService {
         if (isCreate && request.getEventEndTime() == null) {
             throw new IllegalArgumentException("event_end_time is required.");
         }
+        if (request.getEventStartTime() != null && request.getEventEndTime() != null) {
+            validateEventTimeOrder(request.getEventStartTime(), request.getEventEndTime());
+        }
         if (isCreate && !StringUtils.hasText(request.getEventOverview())) {
             throw new IllegalArgumentException("event_overview is required.");
         }
         if (isCreate && !StringUtils.hasText(request.getEventSpeakerOverview())) {
             throw new IllegalArgumentException("event_speaker_overview is required.");
+        }
+    }
+
+    private void validateEventTimeOrder(LocalTime startTime, LocalTime endTime) {
+        if (startTime != null && endTime != null && !endTime.isAfter(startTime)) {
+            throw new IllegalArgumentException("End time must be after start time.");
         }
     }
 
@@ -231,20 +270,6 @@ public class EventServiceImpl implements EventService {
         }
         if (isCreate && !StringUtils.hasText(request.getArchievedEventKeyTakeaways())) {
             throw new IllegalArgumentException("archieved_event_key_takeaways is required.");
-        }
-    }
-
-    private void validateImageFile(MultipartFile file, String fieldName) {
-        String originalFilename = file.getOriginalFilename();
-        if (!StringUtils.hasText(originalFilename) || !originalFilename.contains(".")) {
-            throw new IllegalArgumentException(fieldName + " must be a valid image file (jpg, jpeg, png).");
-        }
-
-        String extension = originalFilename.substring(originalFilename.lastIndexOf('.') + 1)
-                .toLowerCase(Locale.ROOT);
-
-        if (!ALLOWED_IMAGE_EXTENSIONS.contains(extension)) {
-            throw new IllegalArgumentException(fieldName + " must be jpg, jpeg, or png only.");
         }
     }
 
