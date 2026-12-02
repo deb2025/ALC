@@ -15,4 +15,7 @@ public interface EventService {
     Event getEventByEventId(String eventId);
     List<Event> getEventsByStatus(String status);
     List<Event> searchEvents(String eventId, String status);
+    default List<Event> searchEvents(String query, String status, String typeOfEvent) {
+        return searchEvents(query, status);
+    }
 }
